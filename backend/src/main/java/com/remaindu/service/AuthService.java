@@ -1,27 +1,44 @@
 package com.remaindu.service;
-import com.remaindu.dto.Dtos.*;
+import com.remaindu.dto.Dtos.ForgotPassword;
+import com.remaindu.dto.Dtos.Login;
+import com.remaindu.dto.Dtos.Register;
+import com.remaindu.dto.Dtos.ResetPassword;
 import com.remaindu.model.User;
 import com.remaindu.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
-import java.security.*;
-import java.time.*;
-import java.util.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.mail.*;
+import org.springframework.mail.MailException;
+import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.*;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AuthService {
+  private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+  private static final SecureRandom RANDOM = new SecureRandom();
   private final UserRepository users; private final PasswordEncoder enc; private final JwtEncoder jwt; private final JavaMailSender mail;
   @Value("${FRONTEND_URL}") String frontend;
   @Value("${SMTP_USERNAME}") String from;
   @Value("${JWT_EXPIRATION_MINUTES:120}") long minutes;
+  @Value("${RESET_TOKEN_MINUTES:15}") long resetMinutes;
   AuthService(UserRepository u, PasswordEncoder e, JwtEncoder j, JavaMailSender m) { users=u; enc=e; jwt=j; mail=m; }
 
   public void register(Register r) {
@@ -31,13 +48,33 @@ public class AuthService {
       if (old.verified || old.tokenExpiry.isAfter(Instant.now())) throw fail(HttpStatus.CONFLICT, "Email already registered");
       users.delete(old);
     });
-    byte[] raw = new byte[32]; new SecureRandom().nextBytes(raw);
-    String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+    String token = token();
     User u = new User(); u.name=r.name().trim(); u.phone=r.phone(); u.email=email; u.password=enc.encode(r.password());
     u.tokenHash = hash(token); u.tokenExpiry = Instant.now().plus(Duration.ofHours(24)); users.save(u);
     var m = new SimpleMailMessage(); m.setFrom(from); m.setTo(email); m.setSubject("Verify your RemaindU account");
-    m.setText("Open this link within 24 hours:\n" + frontend + "/verify?token=" + token);
+    m.setText("Open this link within 24 hours:\n" + link("/verify", token));
     try { mail.send(m); } catch (MailException ex) { users.delete(u); throw fail(HttpStatus.SERVICE_UNAVAILABLE, "Could not send email. Try again later."); }
+  }
+  public void forgotPassword(ForgotPassword r) {
+    String email = r.email().trim().toLowerCase();
+    users.findByEmail(email).filter(u -> u.verified && u.active).ifPresent(u -> {
+      String token = token();
+      u.resetTokenHash = hash(token); u.resetTokenExpiry = Instant.now().plus(Duration.ofMinutes(resetMinutes)); users.save(u);
+      var m = new SimpleMailMessage(); m.setFrom(from); m.setTo(email); m.setSubject("Reset your RemaindU password");
+      m.setText("Open this link within " + resetMinutes + " minutes:\n" + link("/reset-password", token));
+      try { mail.send(m); }
+      catch (MailException ex) {
+        u.resetTokenHash = null; u.resetTokenExpiry = null; users.save(u);
+        log.error("Could not send password reset email", ex);
+      }
+    });
+  }
+  public void resetPassword(ResetPassword r) {
+    if (!r.password().equals(r.confirmPassword())) throw fail(HttpStatus.BAD_REQUEST, "Passwords do not match");
+    User u = users.findByResetTokenHash(hash(r.token()))
+      .filter(x -> x.resetTokenExpiry != null && x.resetTokenExpiry.isAfter(Instant.now()))
+      .orElseThrow(() -> fail(HttpStatus.BAD_REQUEST, "Link is invalid or expired"));
+    u.password = enc.encode(r.password()); u.resetTokenHash = null; u.resetTokenExpiry = null; users.save(u);
   }
   public void verify(String token) {
     User u = users.findByTokenHash(hash(token)).filter(x -> x.tokenExpiry.isAfter(Instant.now()))
@@ -55,6 +92,13 @@ public class AuthService {
   private static String hash(String s) {
     try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))); }
     catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+  }
+  private static String token() {
+    byte[] raw = new byte[32]; RANDOM.nextBytes(raw);
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+  }
+  private String link(String path, String token) {
+    return frontend.replaceAll("/+$", "") + path + "?token=" + token;
   }
   private static ResponseStatusException fail(HttpStatus s, String m) { return new ResponseStatusException(s, m); }
 }
