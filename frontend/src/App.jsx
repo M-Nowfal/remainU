@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -360,6 +361,9 @@ export default function App() {
   const nav = useNavigate()
   const [online, setOnline] = useState(navigator.onLine)
   const [logoutOpen, setLogoutOpen] = useState(false)
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false)
+  const [deletePassword, setDeletePassword] = useState("")
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     const f = () => setOnline(navigator.onLine)
@@ -378,6 +382,27 @@ export default function App() {
     nav("/login")
   }
 
+  const confirmDeleteAccount = async () => {
+    if (!deletePassword) return toast.error("Enter your password")
+    setDeleting(true)
+    try {
+      await api.delete("/account", { data: { password: deletePassword } })
+      sessionStorage.clear()
+      setDeleteAccountOpen(false)
+      setDeletePassword("")
+      toast.success("Account and tasks deleted")
+      nav("/login")
+    } catch {
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const changeDeleteAccountOpen = (open) => {
+    setDeleteAccountOpen(open)
+    if (!open) setDeletePassword("")
+  }
+
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,var(--tw-gradient-stops))] from-primary/5 via-background to-background">
       <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
@@ -394,15 +419,27 @@ export default function App() {
           <div className="flex items-center gap-2 sm:gap-5">
             <ModeToggle />
             {user ? (
-              <>
-                <div className="hidden text-right sm:block">
-                  <div className="text-sm font-medium">{user.name}</div>
-                  <div className="text-xs text-muted-foreground">{user.role === "ADMIN" ? "Admin" : "Student"}</div>
-                </div>
-                <Button variant="outline" onClick={() => setLogoutOpen(true)}>
-                  <LogOut className="h-4 w-4" /> <span className="hidden sm:inline">Log out</span>
-                </Button>
-              </>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" className="gap-2 px-2" aria-label="Account menu">
+                    <UserRound className="h-4 w-4" />
+                    <span className="hidden text-left sm:block">
+                      <span className="block text-sm font-medium">{user.name}</span>
+                      <span className="block text-xs text-muted-foreground">{user.role === "ADMIN" ? "Admin" : "Student"}</span>
+                    </span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {user.role !== "ADMIN" && (
+                    <DropdownMenuItem className="text-destructive focus:bg-destructive/10 focus:text-destructive" onSelect={() => setDeleteAccountOpen(true)}>
+                      <Trash2 /> Delete account
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onSelect={() => setLogoutOpen(true)}>
+                    <LogOut /> Log out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             ) : (
               <Button asChild>
                 <Link to="/login">Log in</Link>
@@ -441,6 +478,36 @@ export default function App() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={logout}>Log out</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={deleteAccountOpen} onOpenChange={changeDeleteAccountOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently deletes your account and all tasks you created. Enter your password to confirm.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="delete-password">Password</Label>
+            <Input
+              id="delete-password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && confirmDeleteAccount()}
+              autoFocus
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button type="button" className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={deleting || !deletePassword} onClick={confirmDeleteAccount}>
+              {deleting ? "Deleting..." : "Delete account"}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

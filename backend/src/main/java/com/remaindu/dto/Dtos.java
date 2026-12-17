@@ -14,6 +14,7 @@ public class Dtos {
   public record ForgotPassword(@NotBlank @Email String email) {}
   public record ResetPassword(@NotBlank String token, @NotBlank @Size(min=8,max=72) String password, @NotBlank String confirmPassword) {}
   public record Verify(@NotBlank String token) {}
+  public record DeleteAccount(@NotBlank @Size(max=72) String password) {}
   public record TaskRequest(@NotBlank @Size(max=120) String title, @Size(max=2000) String description,
     @NotBlank @Size(max=80) String subject, @NotNull @Pattern(regexp="Assignment|Homework|Seminar|Record|Project|Other") String taskType,
     @Size(max=80) String assignedBy, @NotNull Instant dueDate, @Pattern(regexp="PENDING|COMPLETED") String status) {}

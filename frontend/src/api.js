@@ -1,6 +1,9 @@
 import axios from 'axios'
 import { toast } from 'sonner'
-export const api = axios.create({ baseURL: (import.meta.env.VITE_API_URL || '') + '/api' })
+const configured = import.meta.env.VITE_API_URL
+const localHost = ["localhost", "127.0.0.1"].includes(location.hostname)
+const base = (configured ?? (localHost ? "" : "https://remaindu.onrender.com")).replace(/\/+$/, "")
+export const api = axios.create({ baseURL: `${base}/api` })
 export const session = () => JSON.parse(sessionStorage.getItem('user') || 'null')
 api.interceptors.request.use(c => {
   const u = session()
