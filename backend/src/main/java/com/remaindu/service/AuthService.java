@@ -5,6 +5,9 @@ import com.remaindu.dto.Dtos.Register;
 import com.remaindu.dto.Dtos.ResetPassword;
 import com.remaindu.model.User;
 import com.remaindu.repository.UserRepository;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -19,8 +22,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -37,6 +40,7 @@ public class AuthService {
   private final UserRepository users; private final PasswordEncoder enc; private final JwtEncoder jwt; private final JavaMailSender mail;
   @Value("${FRONTEND_URL}") String frontend;
   @Value("${SMTP_USERNAME}") String from;
+  @Value("${MAIL_FROM_NAME:RemaindU}") String fromName;
   @Value("${JWT_EXPIRATION_MINUTES:120}") long minutes;
   @Value("${RESET_TOKEN_MINUTES:15}") long resetMinutes;
   AuthService(UserRepository u, PasswordEncoder e, JwtEncoder j, JavaMailSender m) { users=u; enc=e; jwt=j; mail=m; }
@@ -51,19 +55,21 @@ public class AuthService {
     String token = token();
     User u = new User(); u.name=r.name().trim(); u.phone=r.phone(); u.email=email; u.password=enc.encode(r.password());
     u.tokenHash = hash(token); u.tokenExpiry = Instant.now().plus(Duration.ofHours(24)); users.save(u);
-    var m = new SimpleMailMessage(); m.setFrom(from); m.setTo(email); m.setSubject("Verify your RemaindU account");
-    m.setText("Open this link within 24 hours:\n" + link("/verify", token));
-    try { mail.send(m); } catch (MailException ex) { users.delete(u); throw fail(HttpStatus.SERVICE_UNAVAILABLE, "Could not send email. Try again later."); }
+    EmailTemplate.Email message = EmailTemplate.verification(link("/verify", token));
+    try { send(email, message); }
+    catch (MailException | MessagingException | UnsupportedEncodingException ex) {
+      users.delete(u);
+      throw fail(HttpStatus.SERVICE_UNAVAILABLE, "Could not send email. Try again later.");
+    }
   }
   public void forgotPassword(ForgotPassword r) {
     String email = r.email().trim().toLowerCase();
     users.findByEmail(email).filter(u -> u.verified && u.active).ifPresent(u -> {
       String token = token();
       u.resetTokenHash = hash(token); u.resetTokenExpiry = Instant.now().plus(Duration.ofMinutes(resetMinutes)); users.save(u);
-      var m = new SimpleMailMessage(); m.setFrom(from); m.setTo(email); m.setSubject("Reset your RemaindU password");
-      m.setText("Open this link within " + resetMinutes + " minutes:\n" + link("/reset-password", token));
-      try { mail.send(m); }
-      catch (MailException ex) {
+      EmailTemplate.Email message = EmailTemplate.passwordReset(link("/reset-password", token), resetMinutes);
+      try { send(email, message); }
+      catch (MailException | MessagingException | UnsupportedEncodingException ex) {
         u.resetTokenHash = null; u.resetTokenExpiry = null; users.save(u);
         log.error("Could not send password reset email", ex);
       }
@@ -88,6 +94,17 @@ public class AuthService {
     var claims = JwtClaimsSet.builder().subject(u.id).issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(minutes*60)).build();
     String t = jwt.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
     return Map.of("token", t, "name", u.name, "role", u.role);
+  }
+  private void send(String to, EmailTemplate.Email message) throws MessagingException, UnsupportedEncodingException {
+    MimeMessage mime = mail.createMimeMessage();
+    MimeMessageHelper helper = new MimeMessageHelper(mime, true, StandardCharsets.UTF_8.name());
+    helper.setFrom(from, fromName);
+    helper.setTo(to);
+    helper.setSubject(message.subject());
+    helper.setText(message.text(), message.html());
+    mime.addHeader("Auto-Submitted", "auto-generated");
+    mime.addHeader("X-Auto-Response-Suppress", "OOF, AutoReply");
+    mail.send(mime);
   }
   private static String hash(String s) {
     try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))); }

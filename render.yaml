@@ -24,6 +24,8 @@ services:
         sync: false
       - key: SMTP_PASSWORD
         sync: false
+      - key: MAIL_FROM_NAME
+        value: RemaindU
       - key: FRONTEND_URL
         sync: false
       - key: CORS_ALLOWED_ORIGINS
