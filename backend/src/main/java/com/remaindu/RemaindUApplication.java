@@ -1,0 +1,21 @@
+package com.remaindu;
+import com.remaindu.model.User;
+import com.remaindu.repository.UserRepository;
+import org.springframework.boot.*;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+@SpringBootApplication
+public class RemaindUApplication {
+  public static void main(String[] args) { SpringApplication.run(RemaindUApplication.class, args); }
+  @Bean CommandLineRunner admin(UserRepository users, PasswordEncoder enc, Environment env) {
+    return args -> {
+      String email = env.getProperty("ADMIN_EMAIL", "").trim().toLowerCase(), pw = env.getProperty("ADMIN_PASSWORD", "");
+      if (email.isEmpty() || pw.length() < 12 || users.findByEmail(email).isPresent()) return;
+      User u = new User(); u.name = "Admin"; u.email = email; u.password = enc.encode(pw);
+      u.role = "ADMIN"; u.verified = true; users.save(u);
+    };
+  }
+}

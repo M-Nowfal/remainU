@@ -1,0 +1,13 @@
+# secrets
+.env
+
+# build output
+target/
+*.log
+
+# editor and OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,29 @@
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwind from '@tailwindcss/vite'
+import { VitePWA } from 'vite-plugin-pwa'
+export default defineConfig({
+  server: {
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8080',
+        // without this, Spring rejects the tunnel's origin on POST, PUT and DELETE
+        configure: proxy => proxy.on('proxyReq', req => req.removeHeader('origin'))
+      }
+    }
+  },
+  plugins: [react(), tailwind(), VitePWA({
+    registerType: 'autoUpdate',
+    manifest: {
+      name: 'RemaindU', short_name: 'RemaindU', theme_color: '#243b7a', background_color: '#f5f7fb', display: 'standalone',
+      icons: [192, 512].map(n => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png' }))
+    },
+    workbox: {
+      runtimeCaching: [{
+        handler: 'NetworkFirst', options: { cacheName: 'public-tasks' },
+        // only anonymous task reads are cached
+        urlPattern: ({ url, request }) => url.pathname.startsWith('/api/tasks') && !request.headers.has('authorization')
+      }]
+    }
+  })]
+})
