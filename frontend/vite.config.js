@@ -26,7 +26,10 @@ export default defineConfig({
     registerType: 'autoUpdate',
     manifest: {
       name: 'RemaindU', short_name: 'RemaindU', theme_color: '#243b7a', background_color: '#f5f7fb', display: 'standalone',
-      icons: [192, 512].map(n => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png' }))
+      icons: [
+        { src: 'remaindu-logo.png', sizes: '192x192', type: 'image/png' },
+        { src: 'remaindu-logo.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+      ]
     },
     workbox: {
       runtimeCaching: [{
