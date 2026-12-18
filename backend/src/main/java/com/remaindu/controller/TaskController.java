@@ -1,9 +1,6 @@
 package com.remaindu.controller;
-import com.remaindu.dto.Dtos.TaskRequest;
-import com.remaindu.dto.Dtos.TaskView;
-import com.remaindu.service.TaskService;
-import jakarta.validation.Valid;
 import java.util.Map;
+
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,9 +12,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.remaindu.dto.Dtos.TaskRequest;
+import com.remaindu.dto.Dtos.TaskView;
+import com.remaindu.service.TaskService;
+
+import jakarta.validation.Valid;
+
 @RestController @RequestMapping("/api/tasks")
 public class TaskController {
   private final TaskService tasks;
+  @SuppressWarnings("unused")
   TaskController(TaskService tasks) { this.tasks = tasks; }
   private static String id(Authentication a) { return a == null ? null : a.getName(); }
   @GetMapping public Map<String,Object> list(@RequestParam(defaultValue="PENDING") String view, @RequestParam(defaultValue="") String q,

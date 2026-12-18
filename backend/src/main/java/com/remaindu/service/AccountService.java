@@ -1,9 +1,7 @@
 package com.remaindu.service;
-import com.remaindu.model.Task;
-import com.remaindu.model.User;
-import com.remaindu.repository.UserRepository;
 import java.time.Duration;
 import java.time.Instant;
+
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -13,11 +11,16 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.remaindu.model.Task;
+import com.remaindu.model.User;
+import com.remaindu.repository.UserRepository;
+
 @Service
 public class AccountService {
   private final UserRepository users;
   private final MongoTemplate db;
   private final PasswordEncoder enc;
+  @SuppressWarnings("unused")
   AccountService(UserRepository users, MongoTemplate db, PasswordEncoder enc) {
     this.users = users; this.db = db; this.enc = enc;
   }
